@@ -101,6 +101,12 @@ main{max-width:820px;margin:0 auto;padding:12px 12px 0}
 .cp svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .cp:hover{background:#E1EBF0;color:var(--teal-d)}
 .cp.done{color:var(--ok)}
+.cpall{display:inline-flex;align-items:center;gap:5px;margin-left:auto;border:1.5px solid var(--line);background:#fff;color:var(--teal-d);
+  border-radius:999px;padding:2px 10px 2px 8px;font-size:12px;font-weight:650;white-space:nowrap;-webkit-user-select:none;user-select:none}
+.cpall svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cpall:hover{background:var(--teal-l);border-color:var(--teal)}
+.cpall.done{background:var(--ok-l);border-color:var(--ok);color:var(--ok)}
+.gm .cpall{-webkit-user-select:none;user-select:none}
 @media (pointer:coarse){.cp{width:30px;height:30px}}
 .name{margin:6px 0 0;font-size:15px;font-weight:560;word-break:break-word}
 .name.dim{color:var(--muted);font-weight:500}
@@ -159,7 +165,7 @@ mark{background:#FFE08A;color:inherit;border-radius:3px;padding:0 1px}
 <script>
 (function(){
 'use strict';
-var APP_BUILD={v:'4',t:'04.12.2026'};
+var APP_BUILD={v:'5',t:'06.12.2026'};
 var YEARS=['2026','2027'];
 var LOOK={a:'а',c:'с',e:'е',o:'о',p:'р',x:'х',y:'у',k:'к',m:'м',t:'т',b:'в',h:'н','ё':'е'};
 function norm(s){return String(s==null?'':s).toLowerCase().replace(/[acepoxykmtbhё]/g,function(c){return LOOK[c]})}
@@ -392,6 +398,25 @@ function copyIcon(btn,text){
     if(ok){btn.title='Скопировано';setTimeout(function(){btn.innerHTML=ICON;btn.classList.remove('done');btn.title='Копировать код'},1300)}
   });
 }
+var ICON_ALL='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>';
+/* вся карточка текстом: «Поле: значение» по каждому выводимому полю (то же, что колонки в копии для Excel) */
+function cardText(T,r){
+  var a=altInfo(T,r),lines=[];
+  T.cols.forEach(function(c){
+    var v;
+    if(c[2]==='name')v=nameOf(r[T.code]);
+    else if(c[2]==='unit')v=UNITS[r[T.code]]||'';
+    else if(c[2]==='old')v=a&&a.lab==='ст. код'?a.codes.join('; '):'';
+    else if(c[2]==='new')v=a&&a.lab==='нов. код'?a.codes.join('; '):'';
+    else{v=r[c[1]];v=c[2]==='n'?(v?fmt(v,2):(c[0]==='Кол-во'?'0':'')):c[2]==='d'?fdate(v):v}
+    v=tcell(v).replace(/\u00a0/g,' ');
+    if(v!==''&&v!=='0'||c[0]==='Кол-во')lines.push(c[0]+': '+v);
+  });
+  var u=T.unit!=null?r[T.unit]:UNITS[r[T.code]]||'';
+  if(u)lines=lines.map(function(l){return /^Кол-во: /.test(l)&&l.indexOf(u)<0?l+' '+u:l});
+  return lines.join('\n');
+}
+function copyAllBtn(id){return '<button class="cpall" data-ca="'+id+'" title="Скопировать все данные карточки" aria-label="Скопировать все данные карточки">'+ICON_ALL+'Копировать всё</button>'}
 function copyBtn(code){return '<button class="cp" data-cc="'+esc(code)+'" title="Копировать код" aria-label="Копировать код '+esc(code)+'">'+ICON+'</button>'}
 function hasSel(){var s=window.getSelection&&window.getSelection();return !!(s&&String(s).length)}
 
@@ -461,7 +486,7 @@ function card(T,i,P){
   var h='<div class="g'+(S.open[id]?' open':'')+'" data-id="'+id+'"><div class="gm" role="button" tabindex="0" data-row="'+id+'"><div class="gh"><div class="l">'+
     '<div class="cl"><span class="code'+(code?(fromOld?' old':''):' nc')+'">'+(code?hl(code,P.toks):'без кода')+'</span>'+(code?copyBtn(code):'')+
     (fromOld?'<span class="oldc"><i>(старый код)</i></span>':'')+
-    (a?'<span class="oldc"><i>'+a.lab+'</i>'+a.codes.map(function(c){return '<span class="code old">'+hl(c,P.toks)+'</span>'+copyBtn(c)}).join(' ')+'</span>':'')+'</div>'+
+    (a?'<span class="oldc"><i>'+a.lab+'</i>'+a.codes.map(function(c){return '<span class="code old">'+hl(c,P.toks)+'</span>'+copyBtn(c)}).join(' ')+'</span>':'')+copyAllBtn(id)+'</div>'+
     '<p class="name'+(name?'':' dim')+'">'+(name?hl(name,P.toks):'наименование не указано')+'</p></div>'+
     '<div class="qty"><b>'+fmt(r[T.qty])+'</b>'+(u?'<i>'+esc(u)+'</i>':'')+
     (T.sum!=null&&r[T.sum]?'<small>'+fmt(r[T.sum],0)+' ₸</small>':'')+'</div></div>';
@@ -549,6 +574,14 @@ $ctl.addEventListener('change',function(e){
 $main.addEventListener('click',function(e){
   var t=e.target,go=t.closest('[data-go]');
   if(go){S.tab=go.getAttribute('data-go');S.f={};S.limit=50;setQ(go.getAttribute('data-q'));window.scrollTo(0,0);return}
+  var ca=t.closest('[data-ca]');
+  if(ca){
+    e.stopPropagation();var pr=ca.getAttribute('data-ca').split(':'),Tt=TB[pr[0]],rr=Y[pr[0]][+pr[1]];
+    copyRaw(cardText(Tt,rr),function(ok){
+      ca.classList.toggle('done',ok);ca.innerHTML=(ok?ICON_OK:ICON_ALL)+(ok?'Скопировано':'Не удалось');
+      setTimeout(function(){ca.classList.remove('done');ca.innerHTML=ICON_ALL+'Копировать всё'},1600);
+    });return;
+  }
   var cc=t.closest('[data-cc]');
   if(cc){e.stopPropagation();copyIcon(cc,cc.getAttribute('data-cc'));return}
   var cp=t.closest('[data-copy]');
